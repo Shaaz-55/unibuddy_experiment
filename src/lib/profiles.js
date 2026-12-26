@@ -3,7 +3,7 @@ import { DEMO_JUNIOR, DEMO_SENIOR } from '../data/network.js';
 export function validatePass(profile) {
   const errors = {};
   if (typeof profile?.name !== 'string' || profile.name.trim().length < 2) errors.name = 'Add your full name (at least two characters).';
-  if (typeof profile?.email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(profile.email.trim())) errors.email = 'Add a valid email address.';
+  if (typeof profile?.email !== 'string' || !/^[^\s@]+@[^\s@]+\.edu\.in$/i.test(profile.email.trim())) errors.email = 'Use a student email ending in .edu.in.';
   if (typeof profile?.college !== 'string' || !profile.college.trim()) errors.college = 'Add your college so we can find your campus.';
   if (!Array.isArray(profile?.interests) || !profile.interests.some(item => typeof item === 'string' && item.trim())) errors.interests = 'Choose at least one interest.';
   return errors;

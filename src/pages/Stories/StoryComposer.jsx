@@ -60,15 +60,15 @@ export default function StoryComposer({ user, onClose, onPost }) {
       const story = await savePostedStory({ media, caption, user });
       onPost(story);
       onClose();
-    } catch {
-      setError('Your story could not be saved. Check that browser storage is available and try again.');
+    } catch (error) {
+      setError(error.message);
     } finally {
       setIsPosting(false);
     }
   };
 
   return (
-    <Modal isOpen onClose={handleClose} title="Create a story" subtitle={`Share a moment from ${user.college}.`} maxWidth="460px">
+    <Modal isOpen onClose={handleClose} title="Create a story" subtitle={`Share a moment from ${user.college}. Videos are trimmed to 60 seconds.`} maxWidth="460px">
       <form className="story-composer" onSubmit={handleSubmit} aria-busy={isPosting}>
         {previewUrl && media && (
           <div className="story-composer-preview">

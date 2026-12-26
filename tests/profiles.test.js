@@ -5,7 +5,8 @@ import { destinationFor, normalizeProfile, validatePass } from '../src/lib/profi
 import { DEMO_JUNIOR, DEMO_SENIOR } from '../src/data/network.js';
 
 test('a campus pass requires a real introduction, email, college and an interest', () => {
-  assert.deepEqual(validatePass(DEMO_JUNIOR), {});
+  assert.deepEqual(validatePass({...DEMO_JUNIOR,email:'student@campus.edu.in'}), {});
+  assert.ok(validatePass({...DEMO_JUNIOR,email:'student@example.com'}).email);
   assert.deepEqual(Object.keys(validatePass({ name: ' ', email: 'not-an-email', college: '', interests: [] })), ['name', 'email', 'college', 'interests']);
   assert.equal(Object.keys(validatePass(null)).length, 4);
   assert.ok(validatePass({ ...DEMO_JUNIOR, interests: [null, ' '] }).interests);

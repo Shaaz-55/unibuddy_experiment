@@ -37,7 +37,7 @@ export default function Mentors() {
     </section>
     <div className="directory-results-heading"><p aria-live="polite"><strong>{results.length}</strong> {results.length === 1 ? 'senior' : 'seniors'} to meet <span>· Your next hello could be here.</span></p><label>Sort by<select value={sort} aria-label="Sort seniors" onChange={event => update('sort', event.target.value)}><option value="recommended">Top rated</option><option value="reviews">Most reviewed</option><option value="name">Name A–Z</option></select></label></div>
     {results.length ? <section className="directory-grid" aria-label="Senior profiles">{results.map(mentor => <MentorCard key={mentor.id} mentor={mentor} onView={setSelected} />)}</section> : <div className="network-panel network-empty"><Users size={30} /><h3>Your person is still out there.</h3><p>Try a different skill, a broader search, or a fresh start.</p><button type="button" className="btn-primary" onClick={() => setParams({})}>Meet all seniors <ArrowUpRight size={16} /></button></div>}
-    <footer className="directory-footnote"><Sparkles size={15} /><span>Different campuses. Shared ambitions. <strong>Better together.</strong></span><small>Sample profiles, photos & reviews</small></footer>
+    <footer className="directory-footnote"><Sparkles size={15} /><span>Different campuses. Shared ambitions. <strong>Better together.</strong></span><small>Student profiles</small></footer>
     <MentorProfile mentor={selected ? profiles.find(profile => profile.id === selected.id) : null} onClose={() => setSelected(null)} />
   </div>;
 }

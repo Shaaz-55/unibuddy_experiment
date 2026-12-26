@@ -58,8 +58,8 @@ export default function Connections() {
     sent: ['No pending requests', 'Reach out to someone who shares your interests.'],
     discover: ['You’ve met everyone here', 'Check back as more students join the network.']
   };
-  const handleRemove = () => {
-    const result = removeConnection(connectionWith(removing.id)?.id);
+  const handleRemove = async () => {
+    const result = await removeConnection(connectionWith(removing.id)?.id);
     showToast(result.success ? 'Connection removed.' : result.error);
     setRemoving(null);
   };
@@ -152,7 +152,7 @@ export default function Connections() {
       </div>}
     </Drawer>
     <Modal isOpen={!!removing} onClose={() => setRemoving(null)} title="Remove this connection?" maxWidth="420px">
-      <p className="remove-connection-copy">You and {removing?.name.split(' ')[0]} will need to connect again to message. Your shared conversation will be deleted from this browser.</p>
+      <p className="remove-connection-copy">You and {removing?.name.split(' ')[0]} will need to connect again to message. Your shared conversation will be deleted for both of you.</p>
       <div className="remove-connection-actions">
         <button type="button" className="network-secondary-btn" onClick={() => setRemoving(null)}>Keep connection</button>
         <button type="button" className="network-danger-btn" onClick={handleRemove}>Remove connection</button>

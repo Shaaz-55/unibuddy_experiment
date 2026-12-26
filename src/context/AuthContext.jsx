@@ -1,116 +1,116 @@
-import { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { DEMO_JUNIOR, DEMO_SENIOR } from '../data/network';
-import { readStorage, writeStorage } from '../lib/storage';
-import { normalizeProfile, validatePass } from '../lib/profiles';
-
-// Prototype authentication only. Passwords are never persisted or transmitted.
-const STORAGE_KEY = 'unibuddy_campus_user';
-const ACCOUNTS_KEY = 'unibuddy_campus_accounts_v1';
+import {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useCallback,
+} from 'react';
+import { api, identify } from '../lib/api';
+import { useToast } from './ToastContext';
 const AuthContext = createContext(null);
-export function AuthProvider({
-  children
-}) {
-  const [user, setUser] = useState(() => normalizeProfile(readStorage(STORAGE_KEY, null)));
-  const [authModal, setAuthModal] = useState({
-    isOpen: false,
-    mode: 'login'
-  });
-  useEffect(() => {
-    if (user) {
-      writeStorage(STORAGE_KEY, user);
-      const stored = readStorage(ACCOUNTS_KEY, []);
-      const accounts = Array.isArray(stored) ? stored : [];
-      writeStorage(ACCOUNTS_KEY, [...accounts.filter(account => account?.id !== user.id), user]);
-    } else {
-      try {
-        localStorage.removeItem(STORAGE_KEY);
-      } catch {/* Session still works in memory. */}
-    }
-  }, [user]);
-  const openLoginModal = useCallback(() => setAuthModal({
-    isOpen: true,
-    mode: 'login'
-  }), []);
-  const openRegisterModal = useCallback(() => setAuthModal({
-    isOpen: true,
-    mode: 'register'
-  }), []);
-  const openSeniorModal = useCallback(() => setAuthModal({
-    isOpen: true,
-    mode: 'senior'
-  }), []);
-  const closeAuthModal = useCallback(() => setAuthModal(prev => ({
-    ...prev,
-    isOpen: false
-  })), []);
-  const register = useCallback(profileData => {
-    const errors = validatePass(profileData);
-    if (Object.keys(errors).length) return { success: false, error: Object.values(errors)[0] };
-    const newUser = normalizeProfile({
-      ...profileData,
-      name: profileData.name.trim(),
-      college: profileData.college.trim(),
-      available: true
-    });
-    const stored = readStorage(ACCOUNTS_KEY, []);
-    if ([...(Array.isArray(stored) ? stored : []), DEMO_JUNIOR, DEMO_SENIOR].some(account => account?.email === newUser.email)) {
-      return {
-        success: false,
-        error: 'A pass already exists for this email. Please log in.'
-      };
-    }
-    setUser(newUser);
-    closeAuthModal();
-    return {
-      success: true,
-      user: newUser
-    };
-  }, [closeAuthModal]);
-  const login = useCallback(email => {
-    const stored = readStorage(ACCOUNTS_KEY, []);
-    const profile = [...(Array.isArray(stored) ? stored : []), DEMO_JUNIOR, DEMO_SENIOR].find(account => account?.email === (email || '').trim().toLowerCase());
-    if (!profile) return {
-      success: false,
-      error: 'No pass found for this email. Register first or try a demo account.'
-    };
-    const nextUser = normalizeProfile(profile);
-    setUser(nextUser);
-    closeAuthModal();
-    return {
-      success: true,
-      user: nextUser
-    };
-  }, [closeAuthModal]);
-  const loginAsDemo = useCallback((role = 'junior') => {
-    const profile = role === 'senior' ? DEMO_SENIOR : DEMO_JUNIOR;
-    return login(profile.email).user;
-  }, [login]);
-  const updateProfile = useCallback(changes => {
-    setUser(current => current ? {
-      ...current,
-      ...changes,
-      id: current.id,
-      email: current.email,
-      role: current.role
-    } : null);
+export function AuthProvider({ children }) {
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const { showToast } = useToast();
+  const [authModal, setAuthModal] = useState({ isOpen: false, mode: 'login' });
+  const change = useCallback((u) => {
+    identify(u);
+    setUser(u);
   }, []);
-  const logout = useCallback(() => setUser(null), []);
-  return <AuthContext.Provider value={{
-    user,
-    isAuthenticated: !!user,
-    authModal,
-    openLoginModal,
-    openRegisterModal,
-    openSeniorModal,
-    closeAuthModal,
-    register,
-    login,
-    loginAsDemo,
-    updateProfile,
-    logout
-  }}>
-    {children}
-  </AuthContext.Provider>;
+  useEffect(() => {
+    let live = true;
+    api('me')
+      .then((u) => {
+        if (live) change(u);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (live) setLoading(false);
+      });
+    const ended = () => change(null);
+    window.addEventListener('session-ended', ended);
+    return () => {
+      live = false;
+      window.removeEventListener('session-ended', ended);
+    };
+  }, [change]);
+  const openLoginModal = useCallback(
+    () =>
+      setAuthModal({
+        isOpen: true,
+        mode: 'login',
+      }),
+    [],
+  );
+  const openRegisterModal = useCallback(
+    () =>
+      setAuthModal({
+        isOpen: true,
+        mode: 'register',
+      }),
+    [],
+  );
+  const openSeniorModal = useCallback(
+    () =>
+      setAuthModal({
+        isOpen: true,
+        mode: 'senior',
+      }),
+    [],
+  );
+  const closeAuthModal = useCallback(
+    () =>
+      setAuthModal((prev) => ({
+        ...prev,
+        isOpen: false,
+      })),
+    [],
+  );
+
+  async function verify(input) {
+    const u = await api('verify', input);
+    change(u);
+    closeAuthModal();
+    return u;
+  }
+  async function updateProfile(data) {
+    try {
+      change(await api('profile', data));
+      return true;
+    } catch (e) {
+      showToast(e.message);
+      return false;
+    }
+  }
+  async function logout() {
+    try {
+      await api('logout', {});
+      change(null);
+      return true;
+    } catch (e) {
+      showToast('Logout failed. Please try again.');
+      return false;
+    }
+  }
+  if (loading) return <p role="status">Checking your campus pass…</p>;
+  return (
+    <AuthContext.Provider
+      value={{
+        user,
+        isAuthenticated: !!user,
+        authModal,
+        openLoginModal,
+        openRegisterModal,
+        openSeniorModal,
+        closeAuthModal,
+        verify,
+        updateProfile,
+        logout,
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
 }
 export function useAuth() {
   const context = useContext(AuthContext);

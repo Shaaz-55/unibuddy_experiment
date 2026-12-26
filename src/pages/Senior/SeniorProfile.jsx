@@ -21,11 +21,11 @@ export default function Profile() {
   const dirty = JSON.stringify(form) !== JSON.stringify(formFrom(user));
   function setField(field, value) { setError(''); setSaved(false); setForm(current => ({ ...current, [field]: value })); }
   function toggleSkill(skill) { setField('interests', form.interests.includes(skill) ? form.interests.filter(item => item !== skill) : [...form.interests, skill]); }
-  function handleSave(event) {
+  async function handleSave(event) {
     event.preventDefault();
     if (form.name.trim().length < 2 || !form.college.trim() || !form.interests.length) { setError('Add your name, college and at least one interest.'); return; }
     const next = { ...form, name: form.name.trim(), college: form.college.trim(), bio: form.bio.trim(), branch: form.branch.trim() };
-    updateProfile(next); setForm(next); setSaved(true);
+    if(!await updateProfile(next))return; setForm(next); setSaved(true);
     showToast(senior ? 'Your mentor profile is ready for its next hello.' : 'Your campus pass feels a little more like you.');
   }
   return <div className="network-page senior-profile-page wrap">
@@ -35,7 +35,7 @@ export default function Profile() {
       <form className="network-panel mentor-profile-form" onSubmit={handleSave}>
         <div className="network-section-heading"><div><h2>Make yourself known.</h2><p>A few little things that make you, you.</p></div></div>
         {error && <p className="auth-error-banner" role="alert">{error}</p>}
-        <div className="profile-form-row"><label>Full name<input className="auth-input" value={form.name} maxLength={80} minLength={2} autoComplete="name" onChange={event => setField('name', event.target.value)} required /></label><label>Your college<input className="auth-input" value={form.college} list="profile-colleges" maxLength={120} autoComplete="organization" onChange={event => setField('college', event.target.value)} required /><datalist id="profile-colleges">{COLLEGES.map(college => <option value={college.name} key={college.name} />)}</datalist></label></div>
+        <div className="profile-form-row"><label>Full name<input className="auth-input" value={form.name} maxLength={80} minLength={2} autoComplete="name" onChange={event => setField('name', event.target.value)} required /></label><label>Your college<input className="auth-input" readOnly value={form.college} list="profile-colleges" maxLength={120} autoComplete="organization" onChange={event => setField('college', event.target.value)} required /><datalist id="profile-colleges">{COLLEGES.map(college => <option value={college.name} key={college.name} />)}</datalist></label></div>
         <div className="profile-form-row"><label>Year of study<select className="auth-input" value={form.year} onChange={event => setField('year', event.target.value)}>{['1st yr', '2nd yr', '3rd yr', '4th yr'].map(year => <option key={year}>{year}</option>)}</select></label><label>Branch <span className="muted">(optional)</span><input className="auth-input" value={form.branch} maxLength={80} onChange={event => setField('branch', event.target.value)} placeholder="e.g. Computer Science" /></label></div>
         <label className="profile-bio-label">Your little introduction<textarea className="auth-input" rows={4} value={form.bio} maxLength={400} onChange={event => setField('bio', event.target.value)} placeholder={senior ? 'What have you learned? What can you help someone with?' : 'What are you curious about? What would you love to learn?'} /><span>{form.bio.length}/400 · Keep it personal. Keep it you.</span></label>
         <fieldset className="profile-skills-fieldset"><legend>{senior ? 'Things you can help with' : 'Things you’re curious about'}</legend><p>{senior ? 'Choose the areas where you can give someone a little direction.' : 'A shared interest is a good place for a conversation to start.'}</p><div className="profile-skill-options">{[...new Set([...INTERESTS, ...form.interests])].map(skill => <button type="button" key={skill} aria-pressed={form.interests.includes(skill)} className={form.interests.includes(skill) ? 'selected' : ''} onClick={() => toggleSkill(skill)}>{form.interests.includes(skill) && <Check size={12} />}{skill}</button>)}</div></fieldset>

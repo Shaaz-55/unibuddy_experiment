@@ -1,5 +1,10 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { motion, AnimatePresence, useMotionValue, useTransform } from 'framer-motion';
+import {
+  motion,
+  AnimatePresence,
+  useMotionValue,
+  useTransform,
+} from 'framer-motion';
 import {
   Heart,
   MessageCircle,
@@ -20,8 +25,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
-import { STORIES } from '../../data/stories';
-import { loadPostedStories } from '../../lib/stories';
+import { api } from '../../lib/api';
 import BottomSheet from '../../components/BottomSheet';
 import StoryComposer from './StoryComposer';
 import './Stories.css';
@@ -72,7 +76,8 @@ function StoryCard({
   // Video time update for progress bar
   const handleTimeUpdate = () => {
     if (videoRef.current && videoRef.current.duration) {
-      const prog = (videoRef.current.currentTime / videoRef.current.duration) * 100;
+      const prog =
+        (videoRef.current.currentTime / videoRef.current.duration) * 100;
       setVideoProgress(prog);
     }
   };
@@ -83,7 +88,10 @@ function StoryCard({
 
     if (info.offset.x > swipeThreshold || info.velocity.x > velocityThreshold) {
       onDismiss('right');
-    } else if (info.offset.x < -swipeThreshold || info.velocity.x < -velocityThreshold) {
+    } else if (
+      info.offset.x < -swipeThreshold ||
+      info.velocity.x < -velocityThreshold
+    ) {
       onDismiss('left');
     }
   };
@@ -244,10 +252,7 @@ function StoryCard({
         </div>
 
         {/* Action Rail (Overlaid on card right on mobile) */}
-        <div
-          className="story-action-rail"
-          onClick={(e) => e.stopPropagation()}
-        >
+        <div className="story-action-rail" onClick={(e) => e.stopPropagation()}>
           {/* Like Button */}
           <button
             type="button"
@@ -307,64 +312,44 @@ export default function Stories() {
   const collegeName = user?.college || 'IIT Bombay';
 
   // Posted stories appear before the existing campus story stack.
-  const [storiesList, setStoriesList] = useState(STORIES);
+  const [storiesList, setStoriesList] = useState([]);
   const [topIndex, setTopIndex] = useState(0);
   const [isComposerOpen, setIsComposerOpen] = useState(false);
   const [isLoadingPosts, setIsLoadingPosts] = useState(true);
-  const postedMediaUrls = useRef(new Set());
 
+  const [storyLikes, setStoryLikes] = useState({});
+  const [storyComments, setStoryComments] = useState({});
   useEffect(() => {
-    let cancelled = false;
-    const urls = postedMediaUrls.current;
-    setIsLoadingPosts(true);
-    setStoriesList(STORIES);
-    setTopIndex(0);
-    loadPostedStories(collegeName).then(stories => {
-      if (cancelled) return;
-      const posted = stories.map(story => {
-        const src = URL.createObjectURL(story.media);
-        urls.add(src);
-        return { ...story, src };
+    let live = true;
+    const id = new URLSearchParams(window.location.search).get('id');
+    api('stories' + (id ? '?id=' + encodeURIComponent(id) : ''))
+      .then((stories) => {
+        if (!live) return;
+        setStoriesList(stories);
+        setStoryLikes(
+          Object.fromEntries(
+            stories.map((s) => [s.id, { liked: s.liked, count: s.likes }]),
+          ),
+        );
+        setStoryComments(
+          Object.fromEntries(stories.map((s) => [s.id, s.comments])),
+        );
+        if (id && !stories.length) showToast('This story is unavailable.');
+      })
+      .catch(() => showToast('Could not load stories.'))
+      .finally(() => {
+        if (live) setIsLoadingPosts(false);
       });
-      setStoriesList([...posted, ...STORIES]);
-    }).catch(() => {
-      if (!cancelled) showToast('Saved stories could not be loaded from this browser.');
-    }).finally(() => {
-      if (!cancelled) setIsLoadingPosts(false);
-    });
     return () => {
-      cancelled = true;
-      urls.forEach(url => URL.revokeObjectURL(url));
-      urls.clear();
+      live = false;
     };
   }, [collegeName, showToast]);
-
   const closeComposer = useCallback(() => setIsComposerOpen(false), []);
-  const handleStoryPosted = story => {
-    const src = URL.createObjectURL(story.media);
-    postedMediaUrls.current.add(src);
-    setStoriesList(current => [{ ...story, src }, ...current]);
+  function handleStoryPosted(story) {
+    setStoriesList((list) => [story, ...list]);
     setTopIndex(0);
     showToast('Your story has been shared!');
-  };
-
-  // Per-story likes state & comments state
-  const [storyLikes, setStoryLikes] = useState(() => {
-    const initial = {};
-    STORIES.forEach((s) => {
-      initial[s.id] = { liked: false, count: s.likes };
-    });
-    return initial;
-  });
-
-  const [storyComments, setStoryComments] = useState(() => {
-    const initial = {};
-    STORIES.forEach((s) => {
-      initial[s.id] = [...s.comments];
-    });
-    return initial;
-  });
-
+  }
   // Global sound toggle for top video
   const [isMuted, setIsMuted] = useState(true);
 
@@ -390,40 +375,34 @@ export default function Stories() {
     setTopIndex(0);
   };
 
-  // Like Toggle Handler
-  const handleLikeToggle = useCallback(() => {
+  const interact = useCallback(
+    async (data) => {
+      try {
+        await api('interact', { id: currentStory.id, ...data });
+        return true;
+      } catch (e) {
+        showToast(e.message);
+        return false;
+      }
+    },
+    [currentStory, showToast],
+  );
+  const handleLikeToggle = useCallback(async () => {
     if (!currentStory) return;
-    const storyId = currentStory.id;
-    setStoryLikes((prev) => {
-      const item = prev[storyId] || { liked: false, count: currentStory.likes };
-      const nextLiked = !item.liked;
-      const nextCount = nextLiked ? item.count + 1 : item.count - 1;
-      return {
+    const id = currentStory.id;
+    const item = storyLikes[id] || { liked: false, count: currentStory.likes };
+    if (await interact({ type: 'like', liked: !item.liked }))
+      setStoryLikes((prev) => ({
         ...prev,
-        [storyId]: { liked: nextLiked, count: nextCount },
-      };
-    });
-  }, [currentStory]);
-
-  // Double Tap Handler (only likes, never un-likes)
-  const handleDoubleTap = useCallback(() => {
+        [id]: { liked: !item.liked, count: item.count + (item.liked ? -1 : 1) },
+      }));
+  }, [currentStory, interact, storyLikes]);
+  const handleDoubleTap = () => {
     if (!currentStory) return;
-    const storyId = currentStory.id;
     setShowHeartPop(true);
     setTimeout(() => setShowHeartPop(false), 550);
-
-    setStoryLikes((prev) => {
-      const item = prev[storyId] || { liked: false, count: currentStory.likes };
-      if (!item.liked) {
-        return {
-          ...prev,
-          [storyId]: { liked: true, count: item.count + 1 },
-        };
-      }
-      return prev;
-    });
-  }, [currentStory]);
-
+    if (!storyLikes[currentStory.id]?.liked) handleLikeToggle();
+  };
   // Keyboard navigation: Left/Right arrows, 'L' for like
   useEffect(() => {
     if (isComposerOpen) return;
@@ -453,10 +432,11 @@ export default function Stories() {
   }, [handleDismiss, handleLikeToggle, isComposerOpen]);
 
   // Add Comment Handler
-  const handleSendComment = (e) => {
+  const handleSendComment = async (e) => {
     e.preventDefault();
     if (!newCommentText.trim() || !currentStory) return;
 
+    if (!(await interact({ type: 'comment', text: newCommentText }))) return;
     const newComment = {
       id: `c-${Date.now()}`,
       name: user?.name || 'Rahul Verma',
@@ -475,7 +455,9 @@ export default function Stories() {
   const handleCopyLink = async () => {
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(window.location.href);
+        await navigator.clipboard.writeText(
+          window.location.origin + '/stories?id=' + currentStory.id,
+        );
       }
     } catch {
       // Fallback
@@ -490,7 +472,7 @@ export default function Stories() {
         await navigator.share({
           title: `UniBuddy Stories — ${currentStory.caption}`,
           text: `Check out this story from ${collegeName} on UniBuddy!`,
-          url: window.location.href,
+          url: window.location.origin + '/stories?id=' + currentStory.id,
         });
       } catch {
         // User cancelled share
@@ -498,12 +480,18 @@ export default function Stories() {
     }
   };
 
-  const handleReport = () => {
+  const handleReport = async () => {
+    if (!(await interact({ type: 'report' }))) return;
     setIsMoreOpen(false);
-    showToast('Reported. A person will review it within 24 hours.');
+    showToast('Report sent for review.');
   };
 
-  const handleMuteAuthor = () => {
+  const handleMuteAuthor = async () => {
+    if (!(await interact({ type: 'mute' }))) return;
+    setStoriesList((list) =>
+      list.filter((s) => s.authorId !== currentStory.authorId),
+    );
+    setTopIndex(0);
     setIsMoreOpen(false);
     showToast(`Author ${currentStory?.authorName || ''} muted.`);
   };
@@ -514,7 +502,11 @@ export default function Stories() {
   return (
     <div className="stories-page">
       {/* Accessible aria-live screen-reader announcement */}
-      <div className="stories-announcement" aria-live="polite" aria-atomic="true">
+      <div
+        className="stories-announcement"
+        aria-live="polite"
+        aria-atomic="true"
+      >
         {currentStory
           ? `Now viewing story by ${currentStory.authorName}: ${currentStory.caption}`
           : 'All stories viewed.'}
@@ -533,12 +525,21 @@ export default function Stories() {
             <div className="stories-empty-icon-circle">
               <Sparkles size={36} color="var(--primary)" />
             </div>
-            <h2 className="stories-empty-title">Sab dekh liya! 🎉</h2>
+            <h2 className="stories-empty-title">
+              {isLoadingPosts
+                ? 'Loading stories…'
+                : storiesList.length
+                  ? 'You’re all caught up!'
+                  : 'No stories here yet'}
+            </h2>
             <p className="stories-empty-text">
-              You&apos;ve seen every story from your college.
+              {storiesList.length
+                ? 'You’ve seen every story in this feed.'
+                : 'Share a campus moment with the + button.'}
             </p>
             <button
               type="button"
+              hidden={!storiesList.length}
               className="btn-primary stories-phir-btn"
               onClick={handleResetStack}
             >
@@ -580,7 +581,6 @@ export default function Stories() {
                 );
               })}
             </div>
-
           </div>
         )}
 
@@ -632,7 +632,13 @@ export default function Stories() {
         </div>
       </div>
 
-      {isComposerOpen && <StoryComposer user={user} onClose={closeComposer} onPost={handleStoryPosted} />}
+      {isComposerOpen && (
+        <StoryComposer
+          user={user}
+          onClose={closeComposer}
+          onPost={handleStoryPosted}
+        />
+      )}
 
       {/* 1. COMMENTS BOTTOM SHEET */}
       <BottomSheet
@@ -655,7 +661,7 @@ export default function Stories() {
                     <p className="comment-text">{c.text}</p>
                   </div>
                 </div>
-              )
+              ),
             )}
           </div>
 
@@ -718,29 +724,37 @@ export default function Stories() {
           )}
 
           <a
-            href={`https://wa.me/?text=${encodeURIComponent(`Check out this story from ${collegeName} on UniBuddy! ${window.location.href}`)}`}
+            href={`https://wa.me/?text=${encodeURIComponent(`Check out this story from ${collegeName} on UniBuddy! ${window.location.origin + '/stories?id=' + currentStory.id}`)}`}
             target="_blank"
             rel="noopener noreferrer"
             className="share-action-row"
             onClick={() => setIsShareOpen(false)}
           >
-            <div className="share-icon-circle" style={{ background: '#25D366', color: '#fff' }}>
+            <div
+              className="share-icon-circle"
+              style={{ background: '#25D366', color: '#fff' }}
+            >
               <span>WA</span>
             </div>
             <div className="share-text-meta">
               <span className="share-title">WhatsApp</span>
-              <span className="share-sub">Send to friends or college group</span>
+              <span className="share-sub">
+                Send to friends or college group
+              </span>
             </div>
           </a>
 
           <a
-            href={`https://t.me/share/url?url=${encodeURIComponent(window.location.href)}&text=${encodeURIComponent(`Check out this story on UniBuddy!`)}`}
+            href={`https://t.me/share/url?url=${encodeURIComponent(window.location.origin + '/stories?id=' + currentStory.id)}&text=${encodeURIComponent(`Check out this story on UniBuddy!`)}`}
             target="_blank"
             rel="noopener noreferrer"
             className="share-action-row"
             onClick={() => setIsShareOpen(false)}
           >
-            <div className="share-icon-circle" style={{ background: '#0088cc', color: '#fff' }}>
+            <div
+              className="share-icon-circle"
+              style={{ background: '#0088cc', color: '#fff' }}
+            >
               <span>TG</span>
             </div>
             <div className="share-text-meta">
@@ -750,7 +764,7 @@ export default function Stories() {
           </a>
 
           <a
-            href={`mailto:?subject=${encodeURIComponent(`Campus story on UniBuddy`)}&body=${encodeURIComponent(`Check this out: ${window.location.href}`)}`}
+            href={`mailto:?subject=${encodeURIComponent(`Campus story on UniBuddy`)}&body=${encodeURIComponent(`Check this out: ${window.location.origin + '/stories?id=' + currentStory.id}`)}`}
             className="share-action-row"
             onClick={() => setIsShareOpen(false)}
           >

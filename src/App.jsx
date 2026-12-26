@@ -24,7 +24,7 @@ class AppErrorBoundary extends Component {
   state = { hasError: false };
   static getDerivedStateFromError() { return { hasError: true }; }
   render() {
-    if (this.state.hasError) return <div className="route-message"><Sprout size={44} /><h1>Let’s try that again.</h1><p>This page couldn’t open. Your saved pass and connections are still in this browser.</p><button className="btn-primary" onClick={() => window.location.reload()}>Reload UniBuddy <ArrowUpRight size={18} /></button></div>;
+    if (this.state.hasError) return <div className="route-message"><Sprout size={44} /><h1>Let’s try that again.</h1><p>This page couldn’t open. Reload to reconnect to UniBuddy.</p><button className="btn-primary" onClick={() => window.location.reload()}>Reload UniBuddy <ArrowUpRight size={18} /></button></div>;
     return this.props.children;
   }
 }

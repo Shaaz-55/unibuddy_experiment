@@ -113,14 +113,21 @@ export default function Messages() {
     ...current,
     [peerId]: value
   }));
-  const handleSend = event => {
+  const [sending,setSending]=useState(false)
+  const pending=useRef(null)
+  const handleSend = async event => {
     event.preventDefault();
-    const result = sendMessage(connection?.id, draft);
+    if(sending||!canChat||!draft.trim())return
+    setSending(true)
+    if(pending.current?.thread!==connection.id||pending.current.text!==draft)pending.current={thread:connection.id,text:draft,client:crypto.randomUUID()}
+    const result = await sendMessage(connection.id, draft,pending.current.client);
+    setSending(false)
     if (!result.success) {
       showToast(result.error);
       return;
     }
-    updateDraft('');
+    pending.current=null;
+    setDrafts(current=>current[peerId]===draft?{...current,[peerId]:''}:current);
     setEmojiOpen(false);
     composerRef.current?.focus();
   };
@@ -134,7 +141,7 @@ export default function Messages() {
       <span className="network-eyebrow"><MessageCircle size={13} /> A little closer, one message at a time</span>
       <h1>Messages</h1>
     </header>
-    {storageError && <p className="message-storage-error" role="status">Your browser couldn&apos;t save this conversation. Messages will stay here until you refresh.</p>}
+    {storageError && <p className="message-storage-error" role="status">Could not refresh messages. Check your connection.</p>}
     <div className="messenger">
       <aside className="inbox-sidebar" aria-label="Your inbox">
         <div className="inbox-heading">
@@ -310,7 +317,7 @@ export default function Messages() {
                     if (draft.trim()) handleSend(event);
                   }
                 }} placeholder={`Message ${peer.name.split(' ')[0]}...`} aria-label={`Message ${peer.name}`} />
-                <button type="submit" className="chat-send-btn" disabled={!draft.trim()} aria-label="Send message">
+                <button type="submit" className="chat-send-btn" disabled={sending||!draft.trim()} aria-label="Send message">
                   <Send size={18} />
                 </button>
               </div>

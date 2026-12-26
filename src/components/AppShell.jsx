@@ -45,8 +45,8 @@ export default function AppShell() {
     document.addEventListener('keydown', close);
     return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', close); };
   }, [menuOpen, accountOpen]);
-  function signOut() {
-    logout(); navigate('/'); showToast('See you around campus.');
+  async function signOut() {
+    if(!await logout())return; navigate('/'); showToast('See you around campus.');
   }
   return <div className={`campus-app ${pathname.startsWith('/messages') ? 'is-messages' : ''} ${pathname === '/stories' ? 'is-stories' : ''}`}>
     <a className="skip-link" href="#campus-main">Skip to content</a>
@@ -68,7 +68,7 @@ export default function AppShell() {
     </header>
     <div className="campus-context wrap"><span><span className="status-dot" /> THE CAMPUS EDITION</span><Link to="/map"><MapPin size={12} /> {user.college}<ArrowUpRight size={12} /></Link></div>
     <main id="campus-main" className="campus-main" tabIndex={-1}><Outlet /></main>
-    <footer className="campus-footer wrap"><Logo small /><span>A little guidance. A lot of possibility.</span><span className="edition-note">Local demo · Made for your next chapter</span></footer>
+    <footer className="campus-footer wrap"><Logo small /><span>A little guidance. A lot of possibility.</span><span className="edition-note">UniBuddy · Campus edition</span></footer>
     <nav className="campus-bottom-nav" aria-label="Mobile navigation">{mobileTabs.map(({ to, short, icon: Icon, count }) => <NavLink key={to} to={to} end={to !== '/messages'} className={({ isActive }) => isActive ? 'active' : ''}><span><Icon size={20} />{count > 0 && <b>{count}</b>}</span>{short}</NavLink>)}</nav>
   </div>;
 }

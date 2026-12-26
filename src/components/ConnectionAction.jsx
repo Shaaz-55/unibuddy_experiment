@@ -19,8 +19,8 @@ export default function ConnectionAction({
     showToast
   } = useToast();
   const connection = connectionWith(profile.id);
-  const handleAction = (callback, message) => {
-    const result = callback();
+  const handleAction = async (callback, message) => {
+    const result = await callback();
     showToast(result.success ? message : result.error);
   };
   if (connection?.status === 'accepted') {
